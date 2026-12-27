@@ -11,8 +11,6 @@ def test_agrees_with_the_holidays_package(state):
     for year in range(2023, 2041):
         ours = set(public_holidays(year, state))
         theirs = set(independent.Germany(subdiv=state, years=year))
-        # a one-off in Berlin, 80 and 75 years after 1945 and 1953
-        theirs -= {date(2025, 5, 8), date(2028, 6, 17)}
         assert ours == theirs, year
 
 

@@ -45,8 +45,9 @@ There are about 10<sup>39</sup> ways to spread 30 days of leave over a year. The
 
 ## Is it right?
 
-- The holidays follow the rules of all 16 states, including Easter. The tests compare them with the independent [`holidays`](https://github.com/vacanza/holidays) package for every state and every year up to 2040.
-- For six weeks around Whitsun the tests try every possible combination and check that the planner finds the same maximum.
+- The holidays follow the rules of all 16 states, including Easter. The tests compare them with the independent [`holidays`](https://github.com/vacanza/holidays) package for every state and every year up to 2040, the two holidays that exist only once in Berlin included.
+- [150 random cases](tests/test_planner.py) take a state, a year, five weeks and a few busy days, try every combination of up to three days of leave and check that the planner finds the same maximum. For the whole year they do the same with one day.
+- Why nothing better can exist for 30 days either is written down in three sentences in [`planner.py`](src/bridgedays/planner.py).
 
 It leaves out school holidays and what only applies in some towns, like Assumption Day in parts of Bavaria.
 

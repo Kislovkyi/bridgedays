@@ -1,5 +1,6 @@
 import argparse
 import sys
+from calendar import isleap
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -10,9 +11,15 @@ from .terminal import draw_year
 
 
 def main(arguments: list[str] | None = None) -> int:
-    args = _parser().parse_args(arguments)
+    parser = _parser()
+    args = parser.parse_args(arguments)
     holidays = public_holidays(args.year, args.state)
+    if args.free and (2, 29) in args.free and not isleap(args.year):
+        parser.error(f"argument --free: {args.year} has no 29 February")
     free = set(holidays) | {date(args.year, *day) for day in args.free}
+    for days in args.busy:
+        if days[-1].year < args.year or days[0].year > args.year:
+            parser.error(f"argument --busy: {days[0]} is not in {args.year}")
     busy = {day for days in args.busy for day in days}
     plan = best_plan(args.year, free, args.leave, args.at_least, busy)
 
@@ -20,32 +27,36 @@ def main(arguments: list[str] | None = None) -> int:
         args.ics.write_text(to_ics(plan), encoding="utf-8", newline="")
 
     if not plan:
-        print(f"{args.leave} days of leave are not enough for a break of {args.at_least} days.")
+        are = "is" if args.leave == 1 else "are"
+        print(f"{_days(args.leave)} of leave {are} not enough for a break of {_days(args.at_least)}.")
         return 1
 
     used = sum(len(b.leave) for b in plan)
-    print(
-        f"{STATES[args.state].english}, {args.year}: {used} days of leave become {sum(b.days for b in plan)} days off\n"
-    )
+    become = "becomes" if used == 1 else "become"
+    off = sum(b.days for b in plan)
+    print(f"{STATES[args.state].english}, {args.year}: {_days(used)} of leave {become} {_days(off)} off\n")
     for b in plan:
         names = [holidays[day].english for day in holidays if b.first <= day <= b.last and day.weekday() < 5]
-        why = f"  {', '.join(names)}" if names else ""
-        print(
-            f"  {b.first:%a %d %b} to {b.last:%a %d %b}  {b.days:>2} days off for {len(b.leave):>2} days of leave{why}"
-        )
-    if used < args.leave:
-        print(f"\n  {args.leave - used} days of leave are left.")
+        cost = f"{len(b.leave):>2} " + ("day of leave " if len(b.leave) == 1 else "days of leave")
+        line = f"  {b.first:%a %d %b} to {b.last:%a %d %b}  {b.days:>2} days off for {cost}  {', '.join(names)}"
+        print(line.rstrip())
+    if left := args.leave - used:
+        print(f"\n  {_days(left)} of leave {'is' if left == 1 else 'are'} left.")
     print("\n" + draw_year(args.year, free, plan, color=sys.stdout.isatty()))
     return 0
+
+
+def _days(count: int) -> str:
+    return f"{count} day" if count == 1 else f"{count} days"
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="bridgedays", description="Where to put your days of leave in Germany.")
     parser.add_argument("state", type=str.upper, choices=STATES, metavar="STATE", help=f"one of {', '.join(STATES)}")
     parser.add_argument("--year", type=_year, default=(date.today() + timedelta(60)).year)
-    parser.add_argument("--leave", type=int, default=30, metavar="DAYS", help="days of leave to spend (default 30)")
+    parser.add_argument("--leave", type=_count, default=30, metavar="DAYS", help="days of leave to spend (default 30)")
     parser.add_argument(
-        "--at-least", type=int, default=9, metavar="DAYS", help="how long a break should be (default 9)"
+        "--at-least", type=_count, default=9, metavar="DAYS", help="how long a break should be (default 9)"
     )
     parser.add_argument(
         "--free",
@@ -74,6 +85,13 @@ def _year(text: str) -> int:
     return year
 
 
+def _count(text: str) -> int:
+    count = int(text)
+    if not 0 <= count <= 366:
+        raise argparse.ArgumentTypeError("has to be between 0 and 366")
+    return count
+
+
 def _day(text: str) -> tuple[int, int]:
     day, month = (int(part) for part in text.strip(".").split("."))
     date(2024, month, day)  # raises if there is no such day
@@ -83,6 +101,8 @@ def _day(text: str) -> tuple[int, int]:
 def _range(text: str) -> list[date]:
     first, _, last = text.partition(":")
     start, end = date.fromisoformat(first), date.fromisoformat(last or first)
+    if end < start:
+        raise argparse.ArgumentTypeError(f"{end} is before {start}")
     return [start + timedelta(i) for i in range((end - start).days + 1)]
 
 
