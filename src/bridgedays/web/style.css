@@ -313,7 +313,11 @@ li small {
 
 @media (max-width: 44rem) {
   form > label:not(.leave) {
-    flex: 1;
+    flex: 1 1 7rem;
+  }
+  .leave {
+    flex-basis: 100%;
+    max-width: none;
   }
   select {
     width: 100%;

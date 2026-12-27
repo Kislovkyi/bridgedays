@@ -43,7 +43,7 @@ There are no dependencies, it only needs Python 3.11.
 
 The obvious goal is as many days off as possible. It is also pointless: every day of leave adds exactly one day off, no matter where you put it. A random plan is as good as any other.
 
-What people want is time off *in one piece*. So the planner counts only breaks that reach a certain length, and looks for the plan with the most days in them. A lonely Friday no longer counts, the four days between Ascension Day and the weekend before it do.
+What people want is time off *in one piece*. So the planner counts only breaks that reach a certain length, and looks for the plan with the most days in them. A lonely Friday no longer counts, the week around Ascension Day does.
 
 There are about 10<sup>39</sup> ways to spread 30 days of leave over a year. The planner goes through the calendar once, from December to January, and remembers the best plan for every number of days that could be left: a [knapsack problem](https://en.wikipedia.org/wiki/Knapsack_problem) with a calendar in it, solved in a hundredth of a second. See [`planner.py`](src/bridgedays/planner.py).
 
