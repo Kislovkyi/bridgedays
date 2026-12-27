@@ -13,19 +13,10 @@ Tell it where in Germany you work and how many days of leave you have. It tells 
 
 With 30 days of leave you can be off for 62 days in Saxony in 2027, and in no piece shorter than nine days:
 
-<!-- rehearse -->
-```console
+<!-- rehearse docs/images/terminal.svg columns=122
 $ bridgedays SN --year 2027 --leave 30
-
-Saxony, 2027: 30 days of leave become 62 days off
-
-  Fri 01 Jan to Sun 10 Jan  10 days off for  5 days of leave  New Year's Day
-  Sat 20 Mar to Sun 04 Apr  16 days off for  8 days of leave  Good Friday, Easter Monday
-  Sat 01 May to Sun 09 May   9 days off for  4 days of leave  Ascension Day
-  Sat 15 May to Sun 23 May   9 days off for  4 days of leave  Whit Monday
-  Sat 13 Nov to Sun 21 Nov   9 days off for  4 days of leave  Repentance Day
-  Sat 25 Dec to Sun 02 Jan   9 days off for  5 days of leave
-```
+-->
+<img src="docs/images/terminal.svg" alt="bridgedays in the terminal: six breaks between 9 and 16 days, and a calendar of the year with the days of leave in colour" width="100%">
 
 ## Use it in the terminal
 
