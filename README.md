@@ -1,0 +1,65 @@
+# bridgedays
+
+Tell it where in Germany you work and how many days of leave you have. It tells you when to take them.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/cover.png">
+  <img src="docs/images/cover.webp" alt="A calendar of 2027 as a map. Days off are islands, and one by one days of leave appear as bridges between them." width="100%">
+</picture>
+
+**[Plan your year](https://kislovkyi.github.io/bridgedays/)**, in English or German.
+
+With 30 days of leave you can be off for 62 days in Saxony in 2027, and in no piece shorter than nine days:
+
+```
+$ bridgedays SN --year 2027 --leave 30
+
+Saxony, 2027: 30 days of leave become 62 days off
+
+  Fri 01 Jan to Sun 10 Jan  10 days off for  5 days of leave  New Year's Day
+  Sat 20 Mar to Sun 04 Apr  16 days off for  8 days of leave  Good Friday, Easter Monday
+  Sat 01 May to Sun 09 May   9 days off for  4 days of leave  Ascension Day
+  Sat 15 May to Sun 23 May   9 days off for  4 days of leave  Whit Monday
+  Sat 13 Nov to Sun 21 Nov   9 days off for  4 days of leave  Repentance Day
+  Sat 25 Dec to Sun 02 Jan   9 days off for  5 days of leave
+```
+
+## Use it in the terminal
+
+```sh
+uvx --from git+https://github.com/Kislovkyi/bridgedays bridgedays BY --leave 28
+```
+
+| Option | |
+| --- | --- |
+| `--at-least 4` | how long a break should be. 4 finds the classic bridge days, 9 is a week with both weekends, 16 is two |
+| `--busy 2027-06-01:2027-07-15` | when you cannot leave |
+| `--free 24.12.` | days your employer gives you for free |
+| `--ics plan.ics` | puts the breaks into your calendar |
+
+There are no dependencies, it only needs Python 3.11.
+
+## What is the best plan?
+
+The obvious goal is as many days off as possible. It is also pointless: every day of leave adds exactly one day off, no matter where you put it. A random plan is as good as any other.
+
+What people want is time off *in one piece*. So the planner counts only breaks that reach a certain length, and looks for the plan with the most days in them. A lonely Friday no longer counts, the four days between Ascension Day and the weekend before it do.
+
+There are about 10<sup>39</sup> ways to spread 30 days of leave over a year. The planner goes through the calendar once, from December to January, and remembers the best plan for every number of days that could be left: a [knapsack problem](https://en.wikipedia.org/wiki/Knapsack_problem) with a calendar in it, solved in a hundredth of a second. See [`planner.py`](src/bridgedays/planner.py).
+
+![The page for Saxony with all controls](docs/images/page.png)
+
+## Is it right?
+
+- The holidays follow the rules of all 16 states, including Easter. The tests compare them with the independent [`holidays`](https://github.com/vacanza/holidays) package for every state and every year up to 2040.
+- For six weeks around Whitsun the tests try every possible combination and check that the planner finds the same maximum.
+
+It leaves out school holidays and what only applies in some towns, like Assumption Day in parts of Bavaria.
+
+## How the page works
+
+It has no server. A GitHub Action runs the planner for every state, every number of days up to 40 and all three lengths, and puts the results next to a static page. That is 130 KB per year.
+
+## License
+
+[MIT](LICENSE). The typeface Overpass is under the [Open Font License](src/bridgedays/web/OFL.txt).
