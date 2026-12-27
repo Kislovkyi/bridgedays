@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f08a5d" />
+    <title>bridgedays</title>
+    <meta name="description" content="Brückentage: Wohin mit den Urlaubstagen, damit am meisten Freizeit am Stück herauskommt? Für alle 16 Bundesländer." />
+    <link rel="icon" type="image/svg+xml" href="icon.svg" />
+    <link rel="preload" href="overpass.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <p class="name">bridgedays</p>
+      <button type="button" id="language"></button>
+    </header>
+    <main>
+      <h1 id="headline" aria-live="polite">&nbsp;</h1>
+      <form id="choices">
+        <label><span data-text="state"></span><select id="state"></select></label>
+        <label><span data-text="year"></span><select id="year"></select></label>
+        <label class="leave"><span data-text="leave"></span><input id="leave" type="range" min="1" max="40" value="30" /><output id="leave-out" for="leave">30</output></label>
+        <fieldset>
+          <legend data-text="length"></legend>
+          <label><input type="radio" name="length" value="4" /><span data-text="short"></span></label>
+          <label><input type="radio" name="length" value="9" checked /><span data-text="week"></span></label>
+          <label><input type="radio" name="length" value="16" /><span data-text="weeks"></span></label>
+        </fieldset>
+      </form>
+      <div id="calendar" role="img"></div>
+      <div class="legend" aria-hidden="true">
+        <span class="free" data-text="free"></span><span class="bridge" data-text="bridge"></span><span class="work" data-text="work"></span>
+      </div>
+      <section class="result">
+        <div>
+          <ol id="breaks"></ol>
+          <p id="rest"></p>
+        </div>
+        <div class="side">
+          <button type="button" id="save" data-text="save"></button>
+          <p data-text="fine"></p>
+          <p><a href="https://github.com/Kislovkyi/bridgedays" data-text="code"></a></p>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
