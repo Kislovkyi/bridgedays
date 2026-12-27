@@ -42,6 +42,11 @@ def best_plans(
     can be reached from day i on with k days of leave: either day i is in no break, or a break
     starts there and the rest follows after it. Trying all combinations of 30 days of leave would
     mean about 10^39 of them, this takes a fraction of a second.
+
+    Nothing better can exist. Whatever days somebody takes, the days off fall into pieces that
+    begin and end next to a day that is not off. Look at the first piece that counts: the loop below
+    tries exactly this start and end. At least one day that is not off comes after it, and from
+    there on the best that is possible with the days of leave that are left is already known.
     """
     holidays, busy = frozenset(holidays), frozenset(busy)
 
@@ -51,6 +56,8 @@ def best_plans(
 
     days = _days_to_plan(year, is_free)
     free = [is_free(day) for day in days]
+    # a weekend in a busy time is not off, so a break can begin or end right next to it
+    off_anyway = [is_free(day) and day not in busy for day in days]
     count = len(days)
 
     # score is (days in breaks, -number of breaks): of two equal plans the one with fewer, longer breaks wins
@@ -61,7 +68,7 @@ def best_plans(
     for start in range(count - 1, -1, -1):
         scores = list(best[start + 1])
         # after a free day it would not be the start of a break but the middle of one
-        if start == 0 or not free[start - 1]:
+        if start == 0 or not off_anyway[start - 1]:
             cost = 0
             for end in range(start, count):
                 if days[end] in busy:
@@ -70,7 +77,7 @@ def best_plans(
                 if cost > leave:
                     break
                 length = end - start + 1
-                goes_on = end + 1 < count and free[end + 1]
+                goes_on = end + 1 < count and off_anyway[end + 1]
                 if goes_on or cost == 0 or length < at_least:
                     continue
                 after = best[end + 2] if end + 2 < len(best) else nothing

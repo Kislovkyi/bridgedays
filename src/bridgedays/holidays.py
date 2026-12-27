@@ -71,6 +71,11 @@ def public_holidays(year: int, state: str) -> dict[date, Name]:
         "BB", "HB", "HH", "MV", "NI", "SN", "ST", "SH", "TH")  # fmt: skip
     add(date(year, 11, 1), "Allerheiligen", "All Saints' Day", "BW", "BY", "NW", "RP", "SL")
     add(repentance_day(year), "Buß- und Bettag", "Repentance Day", "SN")
+    # only once each, 80 years after the end of the war and 75 years after the uprising in East Germany
+    if year == 2025:
+        add(date(2025, 5, 8), "Tag der Befreiung", "Liberation Day", "BE")
+    if year == 2028:
+        add(date(2028, 6, 17), "75. Jahrestag des Volksaufstands", "Anniversary of the 1953 uprising", "BE")
     return dict(sorted(days.items()))
 
 
