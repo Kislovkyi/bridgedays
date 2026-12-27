@@ -2,16 +2,19 @@
 
 Tell it where in Germany you work and how many days of leave you have. It tells you when to take them.
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/cover.png">
-  <img src="docs/images/cover.webp" alt="A calendar of 2027 as a map. Days off are islands, and one by one days of leave appear as bridges between them." width="100%">
-</picture>
+<a href="https://kislovkyi.github.io/bridgedays/"><picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/cover-dark.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/cover-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/cover-dark.webp">
+  <img src="docs/images/cover-light.webp" alt="A calendar of 2027. Around weekends and public holidays, 30 days of leave appear one by one and turn into 62 days off." width="100%">
+</picture></a>
 
 **[Plan your year](https://kislovkyi.github.io/bridgedays/)**, in English or German.
 
 With 30 days of leave you can be off for 62 days in Saxony in 2027, and in no piece shorter than nine days:
 
-```
+<!-- rehearse -->
+```console
 $ bridgedays SN --year 2027 --leave 30
 
 Saxony, 2027: 30 days of leave become 62 days off

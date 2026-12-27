@@ -20,3 +20,10 @@ jobs:
       - run: ruff check . && ruff format --check .
       - run: pytest
       - run: bridgedays SN --leave 28
+
+  readme:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: pipx install .
+      - uses: Kislovkyi/rehearse@main
