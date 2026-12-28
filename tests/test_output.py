@@ -53,7 +53,17 @@ def test_command_line_refuses_nonsense(arguments):
 def test_site_has_a_plan_for_every_choice(tmp_path):
     build(tmp_path, (2027,))
 
-    data = json.loads((tmp_path / "2027.json").read_text())
-    assert len(data) == 16
-    assert all(len(plans) == 41 for state in data.values() for plans in state["plans"].values())
+    whole = {code: state["plans"] for code, state in json.loads((tmp_path / "2027.json").read_text()).items()}
+    half, free = (json.loads((tmp_path / f"2027-{eves}.json").read_text()) for eves in ("half", "free"))
+    for data in (whole, half, free):
+        assert len(data) == 16
+        assert all(len(plans) == 41 for state in data.values() for plans in state.values())
     assert json.loads((tmp_path / "years.json").read_text()) == [2027]
+
+    # 24 and 31 December 2027 are Fridays. If they cost less, there is never less time off, and often more
+    def off(data, state, length, leave):
+        return sum(last - first + 1 for first, last in data[state][length][leave])
+
+    choices = [(state, length, leave) for state in whole for length in whole[state] for leave in range(41)]
+    assert all(off(whole, *c) <= off(half, *c) <= off(free, *c) for c in choices)
+    assert off(whole, "SN", "9", 30) < off(half, "SN", "9", 30) < off(free, "SN", "9", 30)

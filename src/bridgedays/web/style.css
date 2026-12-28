@@ -92,7 +92,6 @@ select {
 .leave {
   grid-template-columns: 1fr auto;
   flex: 1 1 16rem;
-  max-width: 26rem;
 }
 .leave input {
   width: 100%;
@@ -111,6 +110,12 @@ select {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+.pair {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: inherit;
 }
 fieldset {
   display: flex;
@@ -220,6 +225,13 @@ fieldset input {
   background: var(--sand);
   opacity: 0.85;
 }
+/* the deck is half as wide where the day costs half */
+.taken.half {
+  background-size: 100% 44%;
+}
+.taken.half::before {
+  inset-block-start: 28%;
+}
 @media (prefers-reduced-motion: no-preference) {
   .taken {
     animation: lay 320ms both cubic-bezier(0.2, 0.8, 0.3, 1);
@@ -317,7 +329,6 @@ li small {
   }
   .leave {
     flex-basis: 100%;
-    max-width: none;
   }
   select {
     width: 100%;
@@ -370,9 +381,15 @@ li small {
     margin: -0.5px 0;
     background-size: 72% 100%;
   }
+  .taken.half {
+    background-size: 44% 100%;
+  }
   .taken::before {
     inset: 0 auto 0 14%;
     width: 2px;
     height: auto;
+  }
+  .taken.half::before {
+    content: none; /* it would run through the figures */
   }
 }

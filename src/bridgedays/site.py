@@ -12,6 +12,8 @@ from .planner import best_plans
 
 LENGTHS = (4, 9, 16)
 MOST_LEAVE = 40
+EVES = ("half", "free")
+"""What 24 and 31 December can cost instead of a whole day of leave. Each has a file of its own."""
 
 
 def build(target: Path, years: tuple[int, ...]) -> None:
@@ -19,34 +21,41 @@ def build(target: Path, years: tuple[int, ...]) -> None:
     for file in files("bridgedays").joinpath("web").iterdir():
         shutil.copy(str(file), target / file.name)
     for year in years:
-        (target / f"{year}.json").write_text(
-            json.dumps(plans_of(year), ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
-        )
-    (target / "years.json").write_text(json.dumps(years), encoding="utf-8")
+        _write(target / f"{year}.json", {state: _state(year, state) for state in STATES})
+        for eves in EVES:
+            _write(target / f"{year}-{eves}.json", {state: plans_of(year, state, eves) for state in STATES})
+    _write(target / "years.json", years)
 
 
-def plans_of(year: int) -> dict:
-    """Days are counted from 1 January, which keeps the file small."""
-    first = date(year, 1, 1)
+def plans_of(year: int, state: str, eves: str = "whole") -> dict:
+    """The plans for every length and every number of days of leave, each as a list of first and last days."""
+    holidays = set(public_holidays(year, state))
+    both = {date(year, 12, 24), date(year, 12, 31)}
+    free, half = holidays | both if eves == "free" else holidays, both if eves == "half" else ()
+    return {
+        length: [
+            [[_number(b.first, year), _number(b.last, year)] for b in plan]
+            for plan in best_plans(year, free, MOST_LEAVE, length, half=half)
+        ]
+        for length in LENGTHS
+    }
 
-    def number(day: date) -> int:
-        return (day - first).days
 
-    result = {}
-    for state, name in STATES.items():
-        holidays = public_holidays(year, state)
-        result[state] = {
-            "name": list(name),
-            "holidays": {number(day): list(names) for day, names in holidays.items()},
-            "plans": {
-                length: [
-                    [[number(b.first), number(b.last)] for b in plan]
-                    for plan in best_plans(year, holidays, MOST_LEAVE, length)
-                ]
-                for length in LENGTHS
-            },
-        }
-    return result
+def _state(year: int, state: str) -> dict:
+    return {
+        "name": list(STATES[state]),
+        "holidays": {_number(day, year): list(names) for day, names in public_holidays(year, state).items()},
+        "plans": plans_of(year, state),
+    }
+
+
+def _number(day: date, year: int) -> int:
+    """Days are counted from 1 January, which keeps the files small."""
+    return (day - date(year, 1, 1)).days
+
+
+def _write(file: Path, content: object) -> None:
+    file.write_text(json.dumps(content, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
 if __name__ == "__main__":

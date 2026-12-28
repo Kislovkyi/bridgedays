@@ -54,7 +54,7 @@ It leaves out school holidays and what only applies in some towns, like Assumpti
 
 ## How the page works
 
-It has no server. A GitHub Action runs the planner for every state, every number of days up to 40 and all three lengths, and puts the results next to a static page. That is 130 KB per year.
+It has no server. A GitHub Action runs the planner for every state, every number of days up to 40, all three lengths and all three prices of 24 and 31 December, and puts the results next to a static page. The page loads about 130 KB for a year, and as much again if the two days cost less than usual.
 
 ## License
 
