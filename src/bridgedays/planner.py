@@ -19,24 +19,55 @@ class Break:
     first: date
     last: date
     leave: tuple[date, ...]
+    half: tuple[date, ...] = ()
+    """Those of the days of leave that cost only half a day."""
 
     @property
     def days(self) -> int:
         return (self.last - self.first).days + 1
 
+    @property
+    def cost(self) -> float:
+        return len(self.leave) - len(self.half) / 2
+
 
 def best_plan(
-    year: int, holidays: Collection[date], leave: int, at_least: int = 9, busy: Collection[date] = ()
+    year: int,
+    holidays: Collection[date],
+    leave: float,
+    at_least: int = 9,
+    busy: Collection[date] = (),
+    half: Collection[date] = (),
 ) -> list[Break]:
-    return best_plans(year, holidays, leave, at_least, busy)[leave]
+    """The plan with the most days in breaks for this many days of leave, which can end in a half.
+
+    Days in `busy` can neither be taken off nor be part of a break. Days in `half` cost half a day of leave.
+    """
+    return _search(year, holidays, leave, at_least, busy, half)(leave)
 
 
 def best_plans(
-    year: int, holidays: Collection[date], leave: int, at_least: int = 9, busy: Collection[date] = ()
+    year: int,
+    holidays: Collection[date],
+    leave: int,
+    at_least: int = 9,
+    busy: Collection[date] = (),
+    half: Collection[date] = (),
 ) -> list[list[Break]]:
-    """The best plan for every number of days of leave from 0 up to the given one.
+    """The best plan for every number of days of leave from 0 up to the given one."""
+    plan_for = _search(year, holidays, leave, at_least, busy, half)
+    return [plan_for(days) for days in range(leave + 1)]
 
-    Days in `busy` can neither be taken off nor be part of a break.
+
+def _search(
+    year: int,
+    holidays: Collection[date],
+    leave: float,
+    at_least: int,
+    busy: Collection[date],
+    half: Collection[date],
+) -> Callable[[float], list[Break]]:
+    """Solves the whole year at once and returns what tells the plan for any number of days up to `leave`.
 
     This is a knapsack over a calendar. Going through the year from its end, `best[i][k]` is what
     can be reached from day i on with k days of leave: either day i is in no break, or a break
@@ -47,23 +78,28 @@ def best_plans(
     begin and end next to a day that is not off. Look at the first piece that counts: the loop below
     tries exactly this start and end. At least one day that is not off comes after it, and from
     there on the best that is possible with the days of leave that are left is already known.
+
+    If some days cost only half a day, everything is counted in halves and k goes twice as far.
     """
-    holidays, busy = frozenset(holidays), frozenset(busy)
+    holidays, busy, half = frozenset(holidays), frozenset(busy), frozenset(half)
+    whole = 2 if half else 1
+    budget = int(leave * whole)
 
     def is_free(day: date) -> bool:
         # 1 January is a holiday everywhere, also the one after the year in question
         return day.weekday() >= SATURDAY or day in holidays or (day.month, day.day) == (1, 1)
 
     days = _days_to_plan(year, is_free)
-    free = [is_free(day) for day in days]
     # a weekend in a busy time is not off, so a break can begin or end right next to it
     off_anyway = [is_free(day) and day not in busy for day in days]
+    price = [0 if is_free(day) else 1 if day in half else whole for day in days]
     count = len(days)
 
-    # score is (days in breaks, -number of breaks): of two equal plans the one with fewer, longer breaks wins
-    nothing = [(0, 0)] * (leave + 1)
+    # score is (days in breaks, -number of breaks, -leave): of two equal plans the one with fewer, longer
+    # breaks wins, and then the one that leaves something over
+    nothing = [(0, 0, 0)] * (budget + 1)
     best = [nothing] * (count + 2)
-    choice: list[list[tuple[int, int] | None]] = [[None] * (leave + 1) for _ in range(count)]
+    choice: list[list[tuple[int, int] | None]] = [[None] * (budget + 1) for _ in range(count)]
 
     for start in range(count - 1, -1, -1):
         scores = list(best[start + 1])
@@ -73,26 +109,28 @@ def best_plans(
             for end in range(start, count):
                 if days[end] in busy:
                     break
-                cost += not free[end]
-                if cost > leave:
+                cost += price[end]
+                if cost > budget:
                     break
                 length = end - start + 1
                 goes_on = end + 1 < count and off_anyway[end + 1]
                 if goes_on or cost == 0 or length < at_least:
                     continue
                 after = best[end + 2] if end + 2 < len(best) else nothing
-                for k in range(cost, leave + 1):
-                    off, breaks = after[k - cost]
-                    score = (off + length, breaks - 1)
+                for k in range(cost, budget + 1):
+                    off, breaks, spent = after[k - cost]
+                    score = (off + length, breaks - 1, spent - cost)
                     if score > scores[k]:
                         scores[k] = score
                         choice[start][k] = (end, cost)
         best[start] = scores
 
-    return [_follow(days, free, choice, k) for k in range(leave + 1)]
+    return lambda leave: _follow(days, price, half, choice, int(leave * whole))
 
 
-def _follow(days: list[date], free: list[bool], choice: list[list[tuple[int, int] | None]], k: int) -> list[Break]:
+def _follow(
+    days: list[date], price: list[int], half: Collection[date], choice: list[list[tuple[int, int] | None]], k: int
+) -> list[Break]:
     plan = []
     i = 0
     while i < len(days):
@@ -101,7 +139,8 @@ def _follow(days: list[date], free: list[bool], choice: list[list[tuple[int, int
             i += 1
             continue
         end, cost = step
-        plan.append(Break(days[i], days[end], tuple(days[d] for d in range(i, end + 1) if not free[d])))
+        leave = tuple(days[d] for d in range(i, end + 1) if price[d])
+        plan.append(Break(days[i], days[end], leave, tuple(day for day in leave if day in half)))
         i, k = end + 2, k - cost
     return plan
 
