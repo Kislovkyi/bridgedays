@@ -1,4 +1,5 @@
 import argparse
+import os
 import sys
 from calendar import isleap
 from datetime import date, timedelta
@@ -9,8 +10,22 @@ from .holidays import FIRST_YEAR, STATES, public_holidays
 from .planner import best_plan
 from .terminal import draw_year
 
+CLOSED_PIPE = 141
+"""What a shell reports for other programs that stop because nobody reads their output any more."""
+
 
 def main(arguments: list[str] | None = None) -> int:
+    try:
+        status = _plan(arguments)
+        sys.stdout.flush()  # the last lines wait in a buffer, and writing them can fail as well
+        return status
+    except BrokenPipeError:
+        # Python flushes once more at the very end and would complain there
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return CLOSED_PIPE
+
+
+def _plan(arguments: list[str] | None) -> int:
     parser = _parser()
     args = parser.parse_args(arguments)
     holidays = public_holidays(args.year, args.state)
