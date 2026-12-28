@@ -10,7 +10,7 @@ def to_ics(plan: Iterable[Break], *, now: datetime | None = None) -> str:
     stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//bridgedays//EN"]
     for b in plan:
-        leave = ", ".join(f"{day:%d.%m.}" for day in b.leave)
+        leave = ", ".join(f"{day:%d.%m.}" + (" (half)" if day in b.half else "") for day in b.leave)
         lines += [
             "BEGIN:VEVENT",
             f"UID:{b.first:%Y%m%d}-{b.last:%Y%m%d}@bridgedays",

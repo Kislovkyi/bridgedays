@@ -14,14 +14,16 @@ def main(arguments: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(arguments)
     holidays = public_holidays(args.year, args.state)
-    if args.free and (2, 29) in args.free and not isleap(args.year):
-        parser.error(f"argument --free: {args.year} has no 29 February")
+    for option, days in (("--free", args.free), ("--half", args.half)):
+        if (2, 29) in days and not isleap(args.year):
+            parser.error(f"argument {option}: {args.year} has no 29 February")
     free = set(holidays) | {date(args.year, *day) for day in args.free}
+    half = {date(args.year, *day) for day in args.half}
     for days in args.busy:
         if days[-1].year < args.year or days[0].year > args.year:
             parser.error(f"argument --busy: {days[0]} is not in {args.year}")
     busy = {day for days in args.busy for day in days}
-    plan = best_plan(args.year, free, args.leave, args.at_least, busy)
+    plan = best_plan(args.year, free, args.leave, args.at_least, busy, half)
 
     if args.ics:
         args.ics.write_text(to_ics(plan), encoding="utf-8", newline="")
@@ -31,13 +33,14 @@ def main(arguments: list[str] | None = None) -> int:
         print(f"{_days(args.leave)} of leave {are} not enough for a break of {_days(args.at_least)}.")
         return 1
 
-    used = sum(len(b.leave) for b in plan)
+    used = sum(b.cost for b in plan)
     become = "becomes" if used == 1 else "become"
     off = sum(b.days for b in plan)
     print(f"{STATES[args.state].english}, {args.year}: {_days(used)} of leave {become} {_days(off)} off\n")
+    width = max(2, *(len(f"{b.cost:g}") for b in plan))
     for b in plan:
         names = [holidays[day].english for day in holidays if b.first <= day <= b.last and day.weekday() < 5]
-        cost = f"{len(b.leave):>2} " + ("day of leave " if len(b.leave) == 1 else "days of leave")
+        cost = f"{b.cost:>{width}g} " + ("day of leave " if b.cost == 1 else "days of leave")
         line = f"  {b.first:%a %d %b} to {b.last:%a %d %b}  {b.days:>2} days off for {cost}  {', '.join(names)}"
         print(line.rstrip())
     if left := args.leave - used:
@@ -46,15 +49,15 @@ def main(arguments: list[str] | None = None) -> int:
     return 0
 
 
-def _days(count: int) -> str:
-    return f"{count} day" if count == 1 else f"{count} days"
+def _days(count: float) -> str:
+    return "1 day" if count == 1 else f"{count:g} days"
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="bridgedays", description="Where to put your days of leave in Germany.")
     parser.add_argument("state", type=str.upper, choices=STATES, metavar="STATE", help=f"one of {', '.join(STATES)}")
     parser.add_argument("--year", type=_year, default=(date.today() + timedelta(60)).year)
-    parser.add_argument("--leave", type=_count, default=30, metavar="DAYS", help="days of leave to spend (default 30)")
+    parser.add_argument("--leave", type=_leave, default=30, metavar="DAYS", help="days of leave to spend (default 30)")
     parser.add_argument(
         "--at-least", type=_count, default=9, metavar="DAYS", help="how long a break should be (default 9)"
     )
@@ -65,6 +68,14 @@ def _parser() -> argparse.ArgumentParser:
         default=[],
         metavar="DD.MM.",
         help="a day your employer gives you for free, e.g. 24.12.",
+    )
+    parser.add_argument(
+        "--half",
+        type=_day,
+        action="append",
+        default=[],
+        metavar="DD.MM.",
+        help="a day that costs only half a day of leave, e.g. 24.12.",
     )
     parser.add_argument(
         "--busy",
@@ -90,6 +101,15 @@ def _count(text: str) -> int:
     if not 0 <= count <= 366:
         raise argparse.ArgumentTypeError("has to be between 0 and 366")
     return count
+
+
+def _leave(text: str) -> float:
+    days = float(text)
+    if not 0 <= days <= 366:
+        raise argparse.ArgumentTypeError("has to be between 0 and 366")
+    if days % 0.5:
+        raise argparse.ArgumentTypeError("has to be in whole or half days, e.g. 27.5")
+    return days
 
 
 def _day(text: str) -> tuple[int, int]:

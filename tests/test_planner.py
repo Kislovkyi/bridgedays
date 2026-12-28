@@ -79,6 +79,38 @@ def test_a_break_can_begin_right_after_a_busy_weekend():
     assert (june.first, june.last) == (date(2027, 6, 7), date(2027, 6, 13))
 
 
+def test_half_days_leave_enough_for_another_break():
+    eves = [date(2027, 12, 24), date(2027, 12, 31)]
+    december = [date(2027, 1, 1) + timedelta(i) for i in range(351)]
+
+    # Christmas Eve and New Year's Eve are Fridays, and four working days are between them
+    [whole] = best_plan(2027, SAXONY, leave=5, busy=december)
+    [half] = best_plan(2027, SAXONY, leave=5, busy=december, half=eves)
+
+    assert (whole.days, whole.cost) == (9, 5)
+    assert (half.first, half.last) == (date(2027, 12, 24), date(2028, 1, 2))
+    assert (half.days, half.cost, half.half) == (10, 5, tuple(eves))
+
+
+def test_half_days_on_a_day_off_change_nothing():
+    # 24 and 31 December 2033 are Saturdays
+    holidays = public_holidays(2033, "SN")
+    half = [date(2033, 12, 24), date(2033, 12, 31), date(2033, 12, 25)]
+
+    assert best_plan(2033, holidays, leave=20, half=half) == best_plan(2033, holidays, leave=20)
+
+
+def test_half_a_day_of_leave_can_be_enough():
+    eve = [date(2027, 12, 24)]
+    busy = [date(2027, 1, 1) + timedelta(i) for i in range(351)]
+
+    assert best_plan(2027, SAXONY, leave=0, at_least=4, busy=busy, half=eve) == []
+    [christmas] = best_plan(2027, SAXONY, leave=0.5, at_least=3, busy=busy, half=eve)
+    assert (christmas.days, christmas.cost) == (3, 0.5)
+    # half a day more buys nothing, because the days around it cost a whole one
+    assert best_plan(2027, SAXONY, leave=1, at_least=3, busy=busy, half=eve) == [christmas]
+
+
 def days_in_breaks(days, off, leave, at_least):
     """The same goal as in the planner, written down again without any cleverness."""
     total, piece = 0, []
@@ -115,6 +147,37 @@ def test_finds_what_trying_everything_finds(seed):
         choices = (frozenset(c) for n in range(k + 1) for c in combinations(working, n))
         everything = max(days_in_breaks(inside, free - busy, leave, at_least) for leave in choices)
         assert sum(b.days for b in plans[k]) == everything
+
+
+@pytest.mark.parametrize("seed", range(150))
+def test_finds_what_trying_everything_finds_with_half_days(seed):
+    """The same with three weeks, some of whose days cost half, for every number of half days up to two days."""
+    pick = random.Random(1000 + seed)
+    year, state, at_least = pick.randint(2023, 2040), pick.choice(list(STATES)), pick.choice([3, 4, 5, 7, 9])
+    holidays = public_holidays(year, state)
+    calendar = [date(year, 1, 1) + timedelta(i) for i in range(-10, 376)]
+    window = calendar[(start := pick.randrange(0, 365)) : start + 21]
+    busy = set(calendar) - set(window)
+    free = {d for d in calendar if d.weekday() >= 5 or d in holidays or (d.month, d.day) == (1, 1)}
+    working = [day for day in window if day.year == year and day not in free]
+    half = set(pick.sample(working, min(len(working), pick.randint(1, 3))))
+    inside = [d for d in calendar if d.year == year or touches(d, year, free)]
+
+    def cost(leave):
+        return sum(0.5 if day in half else 1 for day in leave)
+
+    choices = [leave for n in range(5) for c in combinations(working, n) if cost(leave := frozenset(c)) <= 2]
+    results = [(cost(leave), days_in_breaks(inside, free - busy, leave, at_least)) for leave in choices]
+    plan = []
+    for budget in (0, 0.5, 1, 1.5, 2):
+        with_less = plan
+        plan = best_plan(year, holidays, budget, at_least, busy, half)
+        most = max(off for spent, off in results if spent <= budget)
+        assert sum(b.days for b in plan) == most
+        assert sum(b.cost for b in plan) <= budget
+        # leave that does not lead to more time off or longer breaks is not spent
+        if most == sum(b.days for b in with_less) and len(plan) == len(with_less):
+            assert sum(b.cost for b in plan) == sum(b.cost for b in with_less)
 
 
 def touches(day, year, free):
