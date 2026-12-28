@@ -1,5 +1,11 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
+import bridgedays
 from bridgedays.cli import main
 
 
@@ -50,3 +56,17 @@ def test_keeps_the_columns_straight_when_a_break_costs_half_a_day(capsys):
     lines = [line for line in capsys.readouterr().out.splitlines() if " days off for " in line]
     assert any(" for 0.5 days of leave" in line for line in lines)
     assert len({line.index(" day", line.index(" for ")) for line in lines}) == 1
+
+
+def test_stops_quietly_when_nobody_reads_on():
+    """Like `bridgedays SN | head -1`, only that head is gone before the first line, which is always the same."""
+    reading, writing = os.pipe()
+    os.close(reading)
+    environment = os.environ | {"PYTHONPATH": str(Path(bridgedays.__file__).parents[1])}
+    try:
+        command = [sys.executable, "-m", "bridgedays", "SN"]
+        result = subprocess.run(command, stdout=writing, stderr=subprocess.PIPE, env=environment)
+    finally:
+        os.close(writing)
+
+    assert (result.returncode, result.stderr) == (141, b"")
