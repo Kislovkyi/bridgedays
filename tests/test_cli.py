@@ -19,6 +19,7 @@ from bridgedays.cli import main
         (["--half", "29.02."], "argument --half: 2027 has no 29 February"),
         (["--busy", "2027-07-15:2027-06-01"], "2027-06-01 is before 2027-07-15"),
         (["--busy", "2026-07-15"], "2026-07-15 is not in 2027"),
+        (["--leave", "20", "--leave", "30"], "argument --leave: one number for each person"),
     ],
 )
 def test_says_what_is_wrong(options, message, capsys):
@@ -48,6 +49,44 @@ def test_half_days(capsys, tmp_path):
     assert "Fri 24 Dec to Sun 02 Jan  10 days off for  5 days of leave" in out
     assert "0.5 days of leave are left." in out
     assert "24.12. (half)\\, 27.12." in (tmp_path / "plan.ics").read_text().replace("\n ", "")
+
+
+def test_two_people(capsys, tmp_path):
+    # Epiphany is a Wednesday, and only Bavaria has it. Women's Day is a Monday, and only Berlin has it
+    busy = ["--busy", "2027-04-01:2027-12-31"]
+    file = tmp_path / "plan.ics"
+    assert main(["BY", "BE", "--year", "2027", "--leave", "9", "--leave", "10", *busy, "--ics", str(file)]) == 0
+
+    out = capsys.readouterr().out
+    assert "Bavaria and Berlin, 2027: 9 days of leave each become 19 days off together" in out
+    assert "10 days off for  4 and  5 days of leave  New Year's Day, Epiphany (BY)" in out
+    assert " 9 days off for  5 and  4 days of leave  International Women's Day (BE)" in out
+    assert "0 and 1 days of leave are left." in out
+    assert " [5 (6 [7 [8  9 10" in out
+    assert "[1 leave for both   (1 leave for one, a holiday for the other" in out
+    leave = file.read_text().replace("\n ", "").replace("\\,", ",")
+    assert "Days of leave: BY: 04.01., 05.01., 07.01., 08.01.\\nBE: 04.01., 05.01., 06.01., 07.01., 08.01.\n" in leave
+
+
+def test_two_people_with_the_same_days(capsys, tmp_path):
+    file = tmp_path / "plan.ics"
+    assert main(["HH", "HB", "--year", "2027", "--leave", "4", "--ics", str(file)]) == 0
+
+    out = capsys.readouterr().out
+    assert "Hamburg and Bremen, 2027: 4 days of leave each become 10 days off together" in out
+    assert "for both" not in out
+    assert "Days of leave: 2" in file.read_text() or "Days of leave: 3" in file.read_text()  # before or after Easter
+
+
+def test_two_people_who_cannot_go(capsys):
+    assert main(["BY", "BE", "--year", "2027", "--leave", "1", "--leave", "30"]) == 1
+    assert "1 and 30 days of leave are not enough for a break of 9 days." in capsys.readouterr().out
+
+
+def test_three_people_are_too_many(capsys):
+    with pytest.raises(SystemExit):
+        main(["BY", "BE", "SN"])
+    assert "a plan is for one person or for two" in capsys.readouterr().err
 
 
 def test_keeps_the_columns_straight_when_a_break_costs_half_a_day(capsys):

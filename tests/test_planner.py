@@ -4,7 +4,7 @@ from itertools import combinations, pairwise
 
 import pytest
 
-from bridgedays import best_plan, best_plans, public_holidays
+from bridgedays import Person, best_plan, best_plans, best_shared_plan, public_holidays
 from bridgedays.holidays import STATES
 
 SAXONY = public_holidays(2027, "SN")
@@ -178,6 +178,80 @@ def test_finds_what_trying_everything_finds_with_half_days(seed):
         # leave that does not lead to more time off or longer breaks is not spent
         if most == sum(b.days for b in with_less) and len(plan) == len(with_less):
             assert sum(b.cost for b in plan) == sum(b.cost for b in with_less)
+
+
+def test_two_people_take_leave_where_only_one_has_a_holiday():
+    # Corpus Christi, Thursday 27 May 2027, is a holiday in Bavaria and not in Berlin
+    bavaria, berlin = public_holidays(2027, "BY"), public_holidays(2027, "BE")
+    year = [date(2027, 1, 1) + timedelta(i) for i in range(365)]
+    busy = [day for day in year if not date(2027, 5, 25) <= day <= date(2027, 5, 30)]
+
+    for_one, for_the_other = best_shared_plan(2027, Person(bavaria, 1), Person(berlin, 2), at_least=4, busy=busy)
+
+    assert [(b.first, b.last, b.leave) for b in for_one] == [
+        (date(2027, 5, 27), date(2027, 5, 30), (date(2027, 5, 28),))
+    ]
+    [b] = for_the_other
+    assert (b.first, b.last, b.leave) == (date(2027, 5, 27), date(2027, 5, 30), (date(2027, 5, 27), date(2027, 5, 28)))
+    # with one day each only the one in Bavaria could go
+    assert best_shared_plan(2027, Person(bavaria, 1), Person(berlin, 1), at_least=4, busy=busy) == ([], [])
+
+
+@pytest.mark.parametrize("leave", [0, 11, 30])
+def test_two_people_with_the_same_holidays_plan_like_one(leave):
+    half = (date(2027, 12, 24),)
+    alone = best_plan(2027, SAXONY, leave, half=half)
+
+    assert best_shared_plan(2027, Person(SAXONY, leave, half), Person(SAXONY, leave, half)) == (alone, alone)
+    # what one of them has more does not help
+    assert best_shared_plan(2027, Person(SAXONY, 40, half), Person(SAXONY, leave, half)) == (alone, alone)
+
+
+def test_it_does_not_matter_who_is_asked_first():
+    one, other = Person(public_holidays(2027, "BY"), 24), Person(public_holidays(2027, "BE"), 30)
+
+    plan, others = best_shared_plan(2027, one, other)
+    others_again, plan_again = best_shared_plan(2027, other, one)
+
+    assert sum(b.days for b in plan) == sum(b.days for b in plan_again)
+    assert sum(b.cost for b in plan + others) == sum(b.cost for b in plan_again + others_again)
+
+
+@pytest.mark.parametrize("seed", range(150))
+def test_finds_what_trying_everything_finds_for_two(seed):
+    """Two states, three weeks around a holiday that one of them has alone, and up to two days of leave for each."""
+    pick = random.Random(2000 + seed)
+    year, at_least = pick.randint(2023, 2040), pick.choice([3, 4, 5, 7, 9])
+    calendar = [date(year, 1, 1) + timedelta(i) for i in range(-10, 376)]
+    alone = []
+    while not alone:
+        holidays = [public_holidays(year, state) for state in pick.sample(list(STATES), 2)]
+        alone = [day for day in holidays[0].keys() ^ holidays[1].keys() if day.weekday() < 5]
+    start = calendar.index(pick.choice(sorted(alone))) - pick.randrange(21)
+    window = calendar[max(0, start) : start + 21]
+    busy = set(calendar) - set(window)
+
+    def is_free(day, person):
+        return day.weekday() >= 5 or day in holidays[person] or (day.month, day.day) == (1, 1)
+
+    free = {day for day in calendar if is_free(day, 0) and is_free(day, 1)}
+    working = [day for day in window if day.year == year and day not in free]
+    halves = [set(pick.sample(working, pick.randint(0, 2))) for _ in range(2)]
+    inside = [day for day in window if day.year == year or touches(day, year, free)]
+
+    def cost(leave, person):
+        return sum(0 if is_free(day, person) else 0.5 if day in halves[person] else 1 for day in leave)
+
+    choices = [frozenset(c) for n in range(7) for c in combinations(working, n)]
+    results = [(cost(c, 0), cost(c, 1), days_in_breaks(inside, free - busy, c, at_least)) for c in choices]
+    for budgets in [(0, 1), (1, 1), (2, 1), (1.5, 2), (2, 2)]:
+        people = [Person(holidays[i], budgets[i], halves[i]) for i in range(2)]
+        plans = best_shared_plan(year, *people, at_least, busy)
+        most = max(off for one, other, off in results if one <= budgets[0] and other <= budgets[1])
+        assert sum(b.days for b in plans[0]) == sum(b.days for b in plans[1]) == most
+        for person, plan in enumerate(plans):
+            assert sum(b.cost for b in plan) == cost([day for b in plan for day in b.leave], person) <= budgets[person]
+            assert all(not is_free(day, person) for b in plan for day in b.leave)
 
 
 def touches(day, year, free):
