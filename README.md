@@ -30,9 +30,27 @@ uvx --from git+https://github.com/Kislovkyi/bridgedays bridgedays BY --leave 28
 | `--busy 2027-06-01:2027-07-15` | when you cannot leave |
 | `--free 24.12.` | days your employer gives you for free |
 | `--half 31.12.` | days that cost only half a day of leave |
+| `--with BE:28` | plan for two, see below. The number is that person's leave, if it is not the same |
 | `--ics plan.ics` | puts the breaks into your calendar |
 
 There are no dependencies, it only needs Python 3.11.
+
+**For two.** One works in Bavaria, one in Berlin, and they want to be away at the same time. The best plan for each of them alone has more than 60 days off in 2027, but only 40 of those days are the same. Planned together it is 62:
+
+<!-- rehearse columns=110 -->
+```console
+$ bridgedays BY --with BE --year 2027 | head -8
+Bavaria and Berlin, 2027: 29 and 30 days of leave become 62 days off together
+
+  Fri 01 Jan to Sun 10 Jan  10 days off for  4 and  5 days of leave  New Year's Day, Epiphany (BY)
+  Sat 06 Mar to Sun 14 Mar   9 days off for  5 and  4 days of leave  International Women's Day (BE)
+  Sat 20 Mar to Sun 04 Apr  16 days off for  8 and  8 days of leave  Good Friday, Easter Monday
+  Sat 01 May to Sun 09 May   9 days off for  4 and  4 days of leave  Ascension Day
+  Sat 15 May to Sun 23 May   9 days off for  4 and  4 days of leave  Whit Monday
+  Sat 30 Oct to Sun 07 Nov   9 days off for  4 and  5 days of leave  All Saints' Day (BY)
+```
+
+On Epiphany the one in Bavaria is off anyway, and the one in Berlin takes a day of leave. The page plans for one person only.
 
 ## What is the best plan?
 
@@ -47,7 +65,7 @@ There are about 10<sup>39</sup> ways to spread 30 days of leave over a year. The
 ## Is it right?
 
 - The holidays follow the rules of all 16 states, including Easter. The tests compare them with the independent [`holidays`](https://github.com/vacanza/holidays) package for every state and every year up to 2040, the two holidays that exist only once in Berlin included.
-- [300 random cases](tests/test_planner.py) take a state, a year and a few weeks with busy or half days in them, try every combination of up to two or three days of leave and check that the planner finds the same maximum. For the whole year they do the same with one day.
+- [300 random cases](tests/test_planner.py) take a state, a year and a few weeks with busy or half days in them, try every combination of up to two or three days of leave and check that the planner finds the same maximum. For the whole year they do the same with one day. [300 more](tests/test_planner.py) do it for two people with different holidays, leave and half days.
 - Why nothing better can exist for 30 days either is written down in three sentences in [`planner.py`](src/bridgedays/planner.py).
 
 It leaves out school holidays and what only applies in some towns, like Assumption Day in parts of Bavaria.
