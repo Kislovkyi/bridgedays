@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .calendar import to_ics
 from .holidays import FIRST_YEAR, STATES, public_holidays
-from .planner import best_plan
+from .planner import Break, Person, best_plan, best_plan_together
 from .terminal import draw_year
 
 CLOSED_PIPE = 141
@@ -28,16 +28,20 @@ def main(arguments: list[str] | None = None) -> int:
 def _plan(arguments: list[str] | None) -> int:
     parser = _parser()
     args = parser.parse_args(arguments)
-    holidays = public_holidays(args.year, args.state)
     for option, days in (("--free", args.free), ("--half", args.half)):
         if (2, 29) in days and not isleap(args.year):
             parser.error(f"argument {option}: {args.year} has no 29 February")
-    free = set(holidays) | {date(args.year, *day) for day in args.free}
-    half = {date(args.year, *day) for day in args.half}
     for days in args.busy:
         if days[-1].year < args.year or days[0].year > args.year:
             parser.error(f"argument --busy: {days[0]} is not in {args.year}")
+    given = {date(args.year, *day) for day in args.free}
+    half = {date(args.year, *day) for day in args.half}
     busy = {day for days in args.busy for day in days}
+
+    holidays = public_holidays(args.year, args.state)
+    if args.other:
+        return _plan_together(args, given, half, busy)
+    free = set(holidays) | given
     plan = best_plan(args.year, free, args.leave, args.at_least, busy, half)
 
     if args.ics:
@@ -56,12 +60,56 @@ def _plan(arguments: list[str] | None) -> int:
     for b in plan:
         names = [holidays[day].english for day in holidays if b.first <= day <= b.last and day.weekday() < 5]
         cost = f"{b.cost:>{width}g} " + ("day of leave " if b.cost == 1 else "days of leave")
-        line = f"  {b.first:%a %d %b} to {b.last:%a %d %b}  {b.days:>2} days off for {cost}  {', '.join(names)}"
-        print(line.rstrip())
+        print(_line(b, cost, names))
     if left := args.leave - used:
         print(f"\n  {_days(left)} of leave {'is' if left == 1 else 'are'} left.")
     print("\n" + draw_year(args.year, free, plan, color=sys.stdout.isatty()))
     return 0
+
+
+def _plan_together(args: argparse.Namespace, given: set[date], half: set[date], busy: set[date]) -> int:
+    """The same for two people who want to be off on the same days."""
+    states = [args.state, args.other[0]]
+    leave = [args.leave, args.leave if args.other[1] is None else args.other[1]]
+    holidays = [public_holidays(args.year, state) for state in states]
+    free = [set(days) | given for days in holidays]
+    people = [Person(days, amount, half) for days, amount in zip(free, leave, strict=True)]
+    plans = best_plan_together(args.year, *people, args.at_least, busy)
+
+    if args.ics:
+        args.ics.write_text(to_ics(plans[0], plans[1], names=states), encoding="utf-8", newline="")
+
+    if not plans[0]:
+        print(f"Not enough for a break of {_days(args.at_least)} together: {_both(leave)}.")
+        return 1
+
+    used = [sum(b.cost for b in plan) for plan in plans]
+    off = sum(b.days for b in plans[0])
+    where = " and ".join(dict.fromkeys(STATES[state].english for state in states))
+    print(f"{where}, {args.year}: {_both(used)} become {_days(off)} off together\n")
+    width = max(2, *(len(f"{b.cost:g}") for plan in plans for b in plan))
+    for one, other in zip(*plans, strict=True):
+        names = []
+        for day in sorted(set(holidays[0]) | set(holidays[1])):
+            if one.first <= day <= one.last and day.weekday() < 5:
+                having = [state for state, days in zip(states, holidays, strict=True) if day in days]
+                name = next(days[day].english for days in holidays if day in days)
+                names.append(name if len(having) == 2 else f"{name} ({having[0]})")
+        print(_line(one, f"{one.cost:>{width}g} and {other.cost:>{width}g} days of leave", names))
+    for state, has, needs in zip(states, leave, used, strict=True):
+        if left := has - needs:
+            print(f"\n  {STATES[state].english}: {_days(left)} of leave {'is' if left == 1 else 'are'} left.")
+    print("\n" + draw_year(args.year, free[0] & free[1], [*plans[0], *plans[1]], color=sys.stdout.isatty()))
+    return 0
+
+
+def _line(b: Break, cost: str, names: list[str]) -> str:
+    return f"  {b.first:%a %d %b} to {b.last:%a %d %b}  {b.days:>2} days off for {cost}  {', '.join(names)}".rstrip()
+
+
+def _both(leave: list[float]) -> str:
+    one, other = leave
+    return f"{_days(one)} of leave each" if one == other else f"{one:g} and {other:g} days of leave"
 
 
 def _days(count: float) -> str:
@@ -71,6 +119,14 @@ def _days(count: float) -> str:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="bridgedays", description="Where to put your days of leave in Germany.")
     parser.add_argument("state", type=str.upper, choices=STATES, metavar="STATE", help=f"one of {', '.join(STATES)}")
+    parser.add_argument(
+        "--with",
+        type=_other,
+        dest="other",
+        metavar="STATE[:DAYS]",
+        help="plan for two who want to be off together: where the other one works, and that person's days of leave "
+        "if they are not the same",
+    )
     parser.add_argument("--year", type=_year, default=(date.today() + timedelta(60)).year)
     parser.add_argument("--leave", type=_leave, default=30, metavar="DAYS", help="days of leave to spend (default 30)")
     parser.add_argument(
@@ -125,6 +181,13 @@ def _leave(text: str) -> float:
     if days % 0.5:
         raise argparse.ArgumentTypeError("has to be in whole or half days, e.g. 27.5")
     return days
+
+
+def _other(text: str) -> tuple[str, float | None]:
+    state, colon, days = text.partition(":")
+    if state.upper() not in STATES:
+        raise argparse.ArgumentTypeError(f"{state} is not one of {', '.join(STATES)}")
+    return state.upper(), _leave(days) if colon else None
 
 
 def _day(text: str) -> tuple[int, int]:

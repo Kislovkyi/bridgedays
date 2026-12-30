@@ -17,6 +17,8 @@ from bridgedays.cli import main
         (["--leave", "nan"], "has to be between 0 and 366"),
         (["--free", "29.02."], "argument --free: 2027 has no 29 February"),
         (["--half", "29.02."], "argument --half: 2027 has no 29 February"),
+        (["--with", "XX"], "argument --with: XX is not one of BW, BY"),
+        (["--with", "BE:27.3"], "argument --with: has to be in whole or half days"),
         (["--busy", "2027-07-15:2027-06-01"], "2027-06-01 is before 2027-07-15"),
         (["--busy", "2026-07-15"], "2026-07-15 is not in 2027"),
     ],
@@ -56,6 +58,25 @@ def test_keeps_the_columns_straight_when_a_break_costs_half_a_day(capsys):
     lines = [line for line in capsys.readouterr().out.splitlines() if " days off for " in line]
     assert any(" for 0.5 days of leave" in line for line in lines)
     assert len({line.index(" day", line.index(" for ")) for line in lines}) == 1
+
+
+def test_two_people(capsys, tmp_path):
+    # Epiphany is a holiday in Bavaria and not in Berlin
+    only_january = ["--busy", "2027-01-11:2027-12-31", "--ics", str(tmp_path / "plan.ics")]
+    assert main(["BY", "--with", "be:5", "--year", "2027", "--leave", "6", *only_january]) == 0
+
+    out = capsys.readouterr().out
+    assert "Bavaria and Berlin, 2027: 4 and 5 days of leave become 10 days off together" in out
+    assert "10 days off for  4 and  5 days of leave  New Year's Day, Epiphany (BY)\n" in out
+    assert "Bavaria: 2 days of leave are left." in out
+    assert "Berlin: " not in out
+    note = (tmp_path / "plan.ics").read_text().replace("\n ", "")
+    assert "in BY: 04.01.\\, 05.01.\\, 07.01.\\, 08.01.\\nDays of leave in BE: 04.01.\\, 05.01.\\, 06.01.\\, " in note
+
+
+def test_two_people_need_enough_leave_both(capsys):
+    assert main(["BY", "--with", "BE:1", "--year", "2027"]) == 1
+    assert "Not enough for a break of 9 days together: 30 and 1 days of leave." in capsys.readouterr().out
 
 
 def test_stops_quietly_when_nobody_reads_on():
