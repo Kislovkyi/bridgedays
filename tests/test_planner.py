@@ -4,7 +4,7 @@ from itertools import combinations, pairwise
 
 import pytest
 
-from bridgedays import best_plan, best_plans, public_holidays
+from bridgedays import Person, best_plan, best_plan_together, best_plans, public_holidays
 from bridgedays.holidays import STATES
 
 SAXONY = public_holidays(2027, "SN")
@@ -178,6 +178,71 @@ def test_finds_what_trying_everything_finds_with_half_days(seed):
         # leave that does not lead to more time off or longer breaks is not spent
         if most == sum(b.days for b in with_less) and len(plan) == len(with_less):
             assert sum(b.cost for b in plan) == sum(b.cost for b in with_less)
+
+
+@pytest.mark.parametrize("seed", range(300))
+def test_finds_what_trying_everything_finds_for_two(seed):
+    """Two states, two amounts of leave, half days that not both have: every set of days off together is tried."""
+    pick = random.Random(2000 + seed)
+    year, at_least = pick.randint(2023, 2040), pick.choice([3, 4, 5, 7, 9])
+    states = pick.choices(list(STATES), k=2)
+    holidays = [set(public_holidays(year, state)) for state in states]
+    calendar = [date(year, 1, 1) + timedelta(i) for i in range(-10, 376)]
+    # near a holiday that only one of them has, if there is one, because that is where the two differ
+    alone = sorted(day for day in holidays[0] ^ holidays[1] if day.weekday() < 5)
+    around = calendar.index(pick.choice(alone)) - pick.randrange(21) if alone else pick.randrange(0, 365)
+    window = calendar[max(0, around) :][:21]
+    busy = set(calendar) - set(window)
+
+    free = {d for d in calendar if d.weekday() >= 5 or d in holidays[0] & holidays[1] or (d.month, d.day) == (1, 1)}
+    working = [day for day in window if day.year == year and day not in free]
+    half = [set(pick.sample(working, min(len(working), pick.randint(0, 2)))) for _ in states]
+    leave = [pick.choice([1, 1.5, 2, 3, 3.5, 4]) for _ in states]
+    inside = [d for d in window if d.year == year or touches(d, year, free)]
+
+    def can_pay(taken):
+        """Whether both have enough leave if all of these days are off for both."""
+        return all(
+            sum(0 if day in h else 0.5 if day in cheap else 1 for day in taken) <= has
+            for h, cheap, has in zip(holidays, half, leave, strict=True)
+        )
+
+    everything = 0
+    for n in range(len(working) + 1):
+        sets = [taken for c in combinations(working, n) if can_pay(taken := frozenset(c))]
+        if not sets:
+            break  # if nobody can pay for n days, nobody can pay for more
+        everything = max(everything, *(days_in_breaks(inside, free - busy, taken, at_least) for taken in sets))
+    people = [Person(*person) for person in zip(holidays, leave, half, strict=True)]
+    plans = best_plan_together(year, *people, at_least, busy)
+
+    assert sum(b.days for b in plans[0]) == everything
+    assert [(b.first, b.last) for b in plans[0]] == [(b.first, b.last) for b in plans[1]]
+    for plan, person in zip(plans, people, strict=True):
+        assert sum(b.cost for b in plan) <= person.leave
+        assert not any(day in person.holidays or day in free for b in plan for day in b.leave)
+
+
+def test_two_people_get_more_days_together_when_they_plan_together():
+    """The numbers in the README."""
+    bavaria, berlin = (Person(public_holidays(2027, state), 30) for state in ("BY", "BE"))
+
+    def off(plan):
+        return {b.first + timedelta(i) for b in plan for i in range(b.days)}
+
+    alone = [off(best_plan(2027, person.holidays, person.leave)) for person in (bavaria, berlin)]
+    plan, _ = best_plan_together(2027, bavaria, berlin)
+
+    assert [len(days) for days in alone] == [65, 62]
+    assert len(alone[0] & alone[1]) == 40
+    assert len(off(plan)) == 62
+
+
+@pytest.mark.parametrize("state", STATES)
+def test_two_people_in_the_same_state_plan_like_one(state):
+    person = Person(public_holidays(2027, state), 27)
+
+    assert best_plan_together(2027, person, person) == (best_plan(2027, person.holidays, 27),) * 2
 
 
 def touches(day, year, free):
