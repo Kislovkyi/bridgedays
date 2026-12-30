@@ -21,12 +21,35 @@ from bridgedays.cli import main
         (["--with", "BE:27.3"], "argument --with: has to be in whole or half days"),
         (["--busy", "2027-07-15:2027-06-01"], "2027-06-01 is before 2027-07-15"),
         (["--busy", "2026-07-15"], "2026-07-15 is not in 2027"),
+        (["--leave", "all"], "argument --leave: all is not a number of days, e.g. 28 or 27.5"),
+        (["--with", "BE:all"], "argument --with: all is not a number of days"),
+        (["--at-least", "9.5"], "argument --at-least: 9.5 is not a whole number"),
+        (["--year", "next"], "argument --year: next is not a whole number"),
+        (["--year", "9999"], "argument --year: has to be between 2023 and 9998"),
+        (["--free", "24/12"], "argument --free: 24/12 is not a day of the year, write it like 24.12."),
+        (["--half", "31.02."], "argument --half: there is no 31.02."),
+        (["--busy", "1.6.:15.6."], "argument --busy: 1.6. is not a date, write it like 2027-06-01"),
+        (["--busy", ":2027-06-01"], "argument --busy: nothing is not a date"),
+        (["--busy", "2027-02-29"], "argument --busy: there is no 2027-02-29"),
     ],
 )
 def test_says_what_is_wrong(options, message, capsys):
     with pytest.raises(SystemExit):
         main(["SN", "--year", "2027", *options])
     assert message in capsys.readouterr().err
+
+
+def test_half_days_of_leave_can_be_written_with_a_comma(capsys):
+    outputs = [
+        (main(["SN", "--year", "2027", "--leave", leave]), capsys.readouterr().out) for leave in ("27,5", "27.5")
+    ]
+
+    assert outputs[0] == outputs[1]
+    assert outputs[0][0] == 0
+
+
+def test_the_last_year_there_is():
+    assert main(["SN", "--year", "9998"]) == 0
 
 
 def test_speaks_of_one_day(capsys):

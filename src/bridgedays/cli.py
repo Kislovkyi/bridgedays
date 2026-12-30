@@ -1,8 +1,9 @@
 import argparse
 import os
+import re
 import sys
 from calendar import isleap
-from datetime import date, timedelta
+from datetime import MAXYEAR, date, timedelta
 from pathlib import Path
 
 from .calendar import to_ics
@@ -160,22 +161,36 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+# argparse shows what these say. For any other error it would show the name of the function.
+
+
 def _year(text: str) -> int:
-    year = int(text)
-    if year < FIRST_YEAR:
-        raise argparse.ArgumentTypeError(f"only from {FIRST_YEAR} on")
+    year = _whole(text)
+    # a plan looks at the first days of the year after it, and Python has no dates after 9999
+    if not FIRST_YEAR <= year < MAXYEAR:
+        raise argparse.ArgumentTypeError(f"has to be between {FIRST_YEAR} and {MAXYEAR - 1}")
     return year
 
 
 def _count(text: str) -> int:
-    count = int(text)
+    count = _whole(text)
     if not 0 <= count <= 366:
         raise argparse.ArgumentTypeError("has to be between 0 and 366")
     return count
 
 
+def _whole(text: str) -> int:
+    try:
+        return int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text} is not a whole number") from None
+
+
 def _leave(text: str) -> float:
-    days = float(text)
+    try:
+        days = float(text.replace(",", "."))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text} is not a number of days, e.g. 28 or 27.5") from None
     if not 0 <= days <= 366:
         raise argparse.ArgumentTypeError("has to be between 0 and 366")
     if days % 0.5:
@@ -191,17 +206,32 @@ def _other(text: str) -> tuple[str, float | None]:
 
 
 def _day(text: str) -> tuple[int, int]:
-    day, month = (int(part) for part in text.strip(".").split("."))
-    date(2024, month, day)  # raises if there is no such day
+    match = re.fullmatch(r"(\d\d?)\.(\d\d?)\.?", text)
+    if not match:
+        raise argparse.ArgumentTypeError(f"{text} is not a day of the year, write it like 24.12.")
+    day, month = int(match[1]), int(match[2])
+    try:
+        date(2024, month, day)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"there is no {text}") from None
     return month, day
 
 
 def _range(text: str) -> list[date]:
     first, _, last = text.partition(":")
-    start, end = date.fromisoformat(first), date.fromisoformat(last or first)
+    start, end = _date(first), _date(last or first)
     if end < start:
         raise argparse.ArgumentTypeError(f"{end} is before {start}")
     return [start + timedelta(i) for i in range((end - start).days + 1)]
+
+
+def _date(text: str) -> date:
+    if not re.fullmatch(r"\d{4}-\d\d-\d\d", text):
+        raise argparse.ArgumentTypeError(f"{text or 'nothing'} is not a date, write it like 2027-06-01")
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"there is no {text}") from None
 
 
 if __name__ == "__main__":
