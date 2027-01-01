@@ -75,7 +75,9 @@ It leaves out school holidays and what only applies in some towns, like Assumpti
 
 ## How the page works
 
-It has no server. A GitHub Action runs the planner for every state, every number of days up to 40, all three lengths and all three prices of 24 and 31 December, and puts the results next to a static page. The page loads about 130 KB for a year, and as much again if the two days cost less than usual.
+It has no server. The page loads the holidays of all states, and [`planner.js`](src/bridgedays/web/planner.js) does in the browser what `planner.py` does in the terminal, in a few milliseconds. In the middle of a year it plans from today on, because nobody can take leave in a week that is over.
+
+Two planners could slowly drift apart. So a [test](tests/test_browser.py) plans everything there is to choose on the page for 2027 with both: 16 states, every number of days up to 40, three lengths and three prices of 24 and 31 December, 5,904 plans. Another one takes 300 random cases with busy weeks, half days and a second person. The plans have to be the same, also where others would be just as good.
 
 ## License
 
