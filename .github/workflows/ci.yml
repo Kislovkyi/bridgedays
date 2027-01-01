@@ -16,6 +16,9 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v5 # the page has a planner in JavaScript, and a test compares the two
+        with:
+          node-version: 24
       - run: pip install . pytest holidays ruff
       - run: ruff check . && ruff format --check .
       - run: pytest
