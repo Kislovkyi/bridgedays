@@ -7,12 +7,14 @@ from datetime import MAXYEAR, date, timedelta
 from pathlib import Path
 
 from .calendar import to_ics
-from .holidays import FIRST_YEAR, STATES, public_holidays
-from .planner import Break, Person, best_plan, best_plan_together
+from .holidays import FIRST_YEAR, STATES, Name, public_holidays
+from .planner import Break, Person, best_plan_together, different_plans
 from .terminal import draw_year
 
 CLOSED_PIPE = 141
 """What a shell reports for other programs that stop because nobody reads their output any more."""
+
+MOST_PLANS = 9
 
 
 def main(arguments: list[str] | None = None) -> int:
@@ -35,6 +37,8 @@ def _plan(arguments: list[str] | None) -> int:
     for days in args.busy:
         if days[-1].year < args.year or days[0].year > args.year:
             parser.error(f"argument --busy: {days[0]} is not in {args.year}")
+    if args.other and args.plans > 1:
+        parser.error("argument --plans: works for one person only, not together with --with")
     given = {date(args.year, *day) for day in args.free}
     half = {date(args.year, *day) for day in args.half}
     busy = {day for days in args.busy for day in days}
@@ -43,7 +47,8 @@ def _plan(arguments: list[str] | None) -> int:
     if args.other:
         return _plan_together(args, given, half, busy)
     free = set(holidays) | given
-    plan = best_plan(args.year, free, args.leave, args.at_least, busy, half)
+    plans = different_plans(args.year, free, args.leave, args.plans, args.at_least, busy, half)
+    plan = plans[0] if plans else []
 
     if args.ics:
         args.ics.write_text(to_ics(plan), encoding="utf-8", newline="")
@@ -53,19 +58,27 @@ def _plan(arguments: list[str] | None) -> int:
         print(f"{_days(args.leave)} of leave {are} not enough for a break of {_days(args.at_least)}.")
         return 1
 
+    _describe(f"{STATES[args.state].english}, {args.year}: ", plan, args.leave, holidays)
+    print("\n" + draw_year(args.year, free, plan, color=sys.stdout.isatty()))
+    for number, other in enumerate(plans[1:], 2):
+        print()
+        _describe(f"Plan {number}: ", other, args.leave, holidays)
+    if len(plans) < args.plans:
+        print("\nThere is no other plan with no more than half of the leave on the same days.")
+    return 0
+
+
+def _describe(title: str, plan: list[Break], leave: float, holidays: dict[date, Name]) -> None:
     used = sum(b.cost for b in plan)
     become = "becomes" if used == 1 else "become"
-    off = sum(b.days for b in plan)
-    print(f"{STATES[args.state].english}, {args.year}: {_days(used)} of leave {become} {_days(off)} off\n")
+    print(f"{title}{_days(used)} of leave {become} {_days(sum(b.days for b in plan))} off\n")
     width = max(2, *(len(f"{b.cost:g}") for b in plan))
     for b in plan:
         names = [holidays[day].english for day in holidays if b.first <= day <= b.last and day.weekday() < 5]
         cost = f"{b.cost:>{width}g} " + ("day of leave " if b.cost == 1 else "days of leave")
         print(_line(b, cost, names))
-    if left := args.leave - used:
+    if left := leave - used:
         print(f"\n  {_days(left)} of leave {'is' if left == 1 else 'are'} left.")
-    print("\n" + draw_year(args.year, free, plan, color=sys.stdout.isatty()))
-    return 0
 
 
 def _plan_together(args: argparse.Namespace, given: set[date], half: set[date], busy: set[date]) -> int:
@@ -157,7 +170,16 @@ def _parser() -> argparse.ArgumentParser:
         metavar="FROM:TO",
         help="when you cannot leave, e.g. 2027-06-01:2027-07-15",
     )
-    parser.add_argument("--ics", type=Path, metavar="FILE", help="also write the breaks to a calendar file")
+    parser.add_argument(
+        "--plans",
+        type=_plans,
+        default=1,
+        metavar="COUNT",
+        help="how many plans to show. The others have no more than half of the leave on the same days",
+    )
+    parser.add_argument(
+        "--ics", type=Path, metavar="FILE", help="also write the breaks of the best plan to a calendar file"
+    )
     return parser
 
 
@@ -176,6 +198,13 @@ def _count(text: str) -> int:
     count = _whole(text)
     if not 0 <= count <= 366:
         raise argparse.ArgumentTypeError("has to be between 0 and 366")
+    return count
+
+
+def _plans(text: str) -> int:
+    count = _whole(text)
+    if not 1 <= count <= MOST_PLANS:
+        raise argparse.ArgumentTypeError(f"has to be between 1 and {MOST_PLANS}")
     return count
 
 
