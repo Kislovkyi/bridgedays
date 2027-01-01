@@ -72,6 +72,34 @@ def best_plans(
     return [plan_for(days)[0] for days in range(leave + 1)]
 
 
+def different_plans(
+    year: int,
+    holidays: Collection[date],
+    leave: float,
+    count: int,
+    at_least: int = 9,
+    busy: Collection[date] = (),
+    half: Collection[date] = (),
+) -> list[list[Break]]:
+    """Up to `count` plans, the best one first, for those who have to agree with somebody.
+
+    Without a rule the second best plan is the best one with a break that begins a week later. So a plan may
+    take no more than half of the leave on days that are leave in the plans before it, and of all plans that
+    keep to this it is the best.
+
+    It is found like a plan for two. The other person is off all year, only the days that have been used before
+    cost a day of leave, and there is half as much of it.
+    """
+    # a break can begin in the days off before the year and end in those after it
+    days = {date(year, 1, 1) + DAY * i for i in range(-31, 397)}
+    plans = [best_plan(year, holidays, leave, at_least, busy, half)]
+    while plans[-1] and len(plans) < count:
+        days.difference_update(day for b in plans[-1] for day in b.leave)
+        plan, _ = best_plan_together(year, Person(holidays, leave, half), Person(days, leave // 2), at_least, busy)
+        plans.append(plan)
+    return [plan for plan in plans if plan]
+
+
 def best_plan_together(
     year: int, one: Person, other: Person, at_least: int = 9, busy: Collection[date] = ()
 ) -> tuple[list[Break], list[Break]]:

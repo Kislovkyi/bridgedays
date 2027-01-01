@@ -4,7 +4,7 @@ from itertools import combinations, pairwise
 
 import pytest
 
-from bridgedays import Person, best_plan, best_plan_together, best_plans, public_holidays
+from bridgedays import Person, best_plan, best_plan_together, best_plans, different_plans, public_holidays
 from bridgedays.holidays import STATES
 
 SAXONY = public_holidays(2027, "SN")
@@ -221,6 +221,63 @@ def test_finds_what_trying_everything_finds_for_two(seed):
     for plan, person in zip(plans, people, strict=True):
         assert sum(b.cost for b in plan) <= person.leave
         assert not any(day in person.holidays or day in free for b in plan for day in b.leave)
+
+
+@pytest.mark.parametrize("seed", range(150))
+def test_finds_what_trying_everything_finds_when_half_of_it_is_new(seed):
+    """Three plans for five weeks, two or three of whose days of leave have to be new: every combination is tried."""
+    pick = random.Random(3000 + seed)
+    year, state, at_least = pick.randint(2023, 2040), pick.choice(list(STATES)), pick.choice([3, 4, 5, 7, 9])
+    leave = pick.choice([1, 2, 3])
+    holidays = public_holidays(year, state)
+    calendar = [date(year, 1, 1) + timedelta(i) for i in range(-10, 376)]
+    window = calendar[(start := pick.randrange(0, 351)) : start + 35]
+    busy = set(calendar) - set(window)
+    free = {d for d in calendar if d.weekday() >= 5 or d in holidays or (d.month, d.day) == (1, 1)}
+    working = [day for day in window if day.year == year and day not in free]
+    inside = [d for d in calendar if d.year == year or touches(d, year, free)]
+    results = {
+        taken: days_in_breaks(inside, free - busy, taken, at_least)
+        for n in range(leave + 1)
+        for taken in map(frozenset, combinations(working, n))
+    }
+
+    plans = different_plans(year, holidays, leave, 3, at_least, busy)
+
+    used = set()
+    for plan in plans:
+        most = max(off for taken, off in results.items() if len(taken & used) <= leave // 2)
+        assert sum(b.days for b in plan) == most
+        days = {day for b in plan for day in b.leave}
+        assert len(days) <= leave
+        assert len(days & used) <= leave // 2
+        used |= days
+    if len(plans) < 3:
+        assert not any(off for taken, off in results.items() if len(taken & used) <= leave // 2)
+
+
+@pytest.mark.parametrize("state", STATES)
+def test_other_plans_are_different_and_nearly_as_good(state):
+    """What the README says about 30 days of leave, for the whole year and every state."""
+    plans = different_plans(2027, public_holidays(2027, state), 30, 3)
+    days = [{day for b in plan for day in b.leave} for plan in plans]
+    off = [sum(b.days for b in plan) for plan in plans]
+
+    assert len(days[1] & days[0]) <= 15
+    assert len(days[2] & (days[0] | days[1])) <= 15
+    assert off == sorted(off, reverse=True)
+    assert off[0] - off[1] <= 2
+    assert off[0] - off[2] <= 3
+
+
+def test_half_days_in_different_plans():
+    eves = [date(2027, 12, 24), date(2027, 12, 31)]
+
+    plans = different_plans(2027, SAXONY, 27.5, 3, half=eves)
+
+    assert plans[0] == best_plan(2027, SAXONY, 27.5, half=eves)
+    assert len(plans) == 3
+    assert all(sum(b.cost for b in plan) <= 27.5 for plan in plans)
 
 
 def test_two_people_get_more_days_together_when_they_plan_together():
