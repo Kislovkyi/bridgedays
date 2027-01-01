@@ -30,6 +30,8 @@ from bridgedays.cli import main
         (["--half", "31.02."], "argument --half: there is no 31.02."),
         (["--busy", "1.6.:15.6."], "argument --busy: 1.6. is not a date, write it like 2027-06-01"),
         (["--busy", ":2027-06-01"], "argument --busy: nothing is not a date"),
+        (["--plans", "0"], "argument --plans: has to be between 1 and 9"),
+        (["--plans", "2", "--with", "BE"], "argument --plans: works for one person only"),
         (["--busy", "2027-02-29"], "argument --busy: there is no 2027-02-29"),
     ],
 )
@@ -81,6 +83,24 @@ def test_keeps_the_columns_straight_when_a_break_costs_half_a_day(capsys):
     lines = [line for line in capsys.readouterr().out.splitlines() if " days off for " in line]
     assert any(" for 0.5 days of leave" in line for line in lines)
     assert len({line.index(" day", line.index(" for ")) for line in lines}) == 1
+
+
+def test_several_plans(capsys, tmp_path):
+    assert main(["SN", "--year", "2027", "--leave", "5", "--plans", "3", "--ics", str(tmp_path / "plan.ics")]) == 0
+
+    out = capsys.readouterr().out
+    assert [line for line in out.splitlines() if "become" in line] == [
+        "Saxony, 2027: 5 days of leave become 11 days off",
+        "Plan 2: 5 days of leave become 11 days off",
+        "Plan 3: 5 days of leave become 10 days off",
+    ]
+    assert (tmp_path / "plan.ics").read_text().count("BEGIN:VEVENT") == 1
+
+
+def test_says_when_there_is_no_other_plan(capsys):
+    only_easter = ["--busy", "2027-01-01:2027-03-19", "--busy", "2027-03-30:2027-12-31"]
+    assert main(["SN", "--year", "2027", "--leave", "4", "--plans", "2", *only_easter]) == 0
+    assert "There is no other plan with no more than half of the leave on the same days." in capsys.readouterr().out
 
 
 def test_two_people(capsys, tmp_path):
