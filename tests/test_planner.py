@@ -92,6 +92,23 @@ def test_half_days_leave_enough_for_another_break():
     assert (half.days, half.cost, half.half) == (10, 5, tuple(eves))
 
 
+@pytest.mark.parametrize("at_least", [4, 9, 16])
+def test_days_that_cost_less_never_mean_less_time_off(at_least):
+    # 24 and 31 December 2027 are Fridays
+    eves = {date(2027, 12, 24), date(2027, 12, 31)}
+    whole, half, free = (
+        [sum(b.days for b in plan) for plan in plans]
+        for plans in (
+            best_plans(2027, SAXONY, 40, at_least),
+            best_plans(2027, SAXONY, 40, at_least, half=eves),
+            best_plans(2027, set(SAXONY) | eves, 40, at_least),
+        )
+    )
+
+    assert all(a <= b <= c for a, b, c in zip(whole, half, free, strict=True))
+    assert whole[30] < half[30] < free[30] or at_least != 9
+
+
 def test_half_days_on_a_day_off_change_nothing():
     # 24 and 31 December 2033 are Saturdays
     holidays = public_holidays(2033, "SN")

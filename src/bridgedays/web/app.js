@@ -1,6 +1,8 @@
+import { bestPlan, dateOf } from "./planner.js";
+
 const TEXT = {
   de: {
-    other: "English", state: "Bundesland", year: "Jahr", leave: "Urlaubstage", length: "Am Stück frei, mindestens",
+    other: "English", state: "Bundesland", year: "Jahr", leave: "Urlaubstage", left: "Übrige Urlaubstage", length: "Am Stück frei, mindestens",
     short: "4 Tage", week: "9 Tage", weeks: "16 Tage", eves: "24. und 31. Dezember kosten je", wholeDay: "1 Tag", halfDay: "½ Tag", noDay: "nichts", free: "Wochenende und Feiertage", bridge: "Urlaub", work: "Arbeit",
     save: "In den Kalender", code: "Der Rechenweg und der Code",
     fine: "Schulferien und Feiertage einzelner Gemeinden sind nicht dabei, etwa Mariä Himmelfahrt in Teilen Bayerns.",
@@ -8,10 +10,11 @@ const TEXT = {
     nothing: (leave, length) => `${leave} ${leave === 1 ? "Urlaubstag reicht" : "Urlaubstage reichen"} nicht für ${length} Tage am Stück.`,
     cost: (n) => `${number(n)} ${n === 1 ? "Urlaubstag" : "Urlaubstage"}`,
     rest: (n) => (n === 0.5 ? "Ein halber Urlaubstag bleibt übrig." : n === 1 ? "Ein Urlaubstag bleibt übrig." : `${number(n)} Urlaubstage bleiben übrig.`),
+    from: (day) => `Geplant ab heute, dem ${day}. Was davor liegt, ist vorbei.`,
     event: (n) => `${n} Tage frei`, to: "bis", locale: "de-DE",
   },
   en: {
-    other: "Deutsch", state: "State", year: "Year", leave: "Days of leave", length: "Off in one piece, at least",
+    other: "Deutsch", state: "State", year: "Year", leave: "Days of leave", left: "Days of leave left", length: "Off in one piece, at least",
     short: "4 days", week: "9 days", weeks: "16 days", eves: "24 and 31 December each cost", wholeDay: "1 day", halfDay: "½ day", noDay: "nothing", free: "Weekends and holidays", bridge: "Leave", work: "Work",
     save: "Add to calendar", code: "How it works, and the code",
     fine: "School holidays are not included, nor are days off that only some towns have, such as Assumption Day in parts of Bavaria.",
@@ -19,6 +22,7 @@ const TEXT = {
     nothing: (leave, length) => `${leave} ${leave === 1 ? "day of leave is" : "days of leave are"} not enough for ${length} days in one piece.`,
     cost: (n) => `${number(n)} ${n === 1 ? "day" : "days"} of leave`,
     rest: (n) => (n === 0.5 ? "Half a day of leave is left." : n === 1 ? "One day of leave is left." : `${number(n)} days of leave are left.`),
+    from: (day) => `Planned from today, ${day}. Earlier days are over.`,
     event: (n) => `${n} days off`, to: "to", locale: "en-GB",
   },
 };
@@ -44,7 +48,7 @@ if (wanted.get("leave")) $("leave").value = wanted.get("leave");
 translate();
 
 $("choices").addEventListener("input", async (event) => {
-  if (event.target.id === "year" || event.target.name === "eves") await load();
+  if (event.target.id === "year") await load();
   show();
 });
 $("choices").addEventListener("submit", (event) => event.preventDefault());
@@ -54,12 +58,18 @@ $("language").addEventListener("click", () => {
 });
 $("save").addEventListener("click", save);
 
-/** The year, and in a file of its own what changes if 24 and 31 December cost less than a day. */
+/** The holidays of a year in every state. */
 async function load() {
-  const [year, eves] = [$("year").value, choice("eves")];
-  const [states, others] = await Promise.all([json(`${year}.json`), eves === "whole" ? null : json(`${year}-${eves}.json`)]);
+  const year = $("year").value;
+  const states = await json(`${year}.json`);
   // whoever clicks faster than the files arrive wants to see the last choice
-  if (year === $("year").value && eves === choice("eves")) data = { year: Number(year), eves, states, plansOf: (state) => others?.[state] ?? states[state].plans };
+  if (year === $("year").value) data = { year: Number(year), states };
+}
+
+/** Today as a number like all days in here: 0 is 1 January, and before the year it is negative. */
+function todayIn(year) {
+  const now = new Date();
+  return Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(year, 0, 1)) / DAY);
 }
 
 function translate() {
@@ -73,29 +83,33 @@ function translate() {
 }
 
 function chosen() {
-  const { year, eves } = data;
-  const state = $("state").value;
+  const { year } = data;
+  const eves = choice("eves");
   const leave = Number($("leave").value);
   const size = choice("length");
-  const { name, holidays } = data.states[state];
-  const first = Date.UTC(year, 0, 1);
-  const date = (day) => new Date(first + day * DAY);
-  const isEve = (day) => date(day).getUTCFullYear() === year && date(day).getUTCMonth() === 11 && [24, 31].includes(date(day).getUTCDate());
+  const { name, holidays } = data.states[$("state").value];
+  const date = (day) => dateOf(year, day);
+  const both = [24, 31].map((day) => Math.round((Date.UTC(year, 11, day) - Date.UTC(year, 0, 1)) / DAY));
+  const isEve = (day) => both.includes(day);
   const isFree = (day) =>
     [0, 6].includes(date(day).getUTCDay()) || day in holidays || (date(day).getUTCMonth() === 0 && date(day).getUTCDate() === 1) || (eves === "free" && isEve(day));
   const isHalf = (day) => eves === "half" && isEve(day) && !isFree(day);
-  const breaks = data.plansOf(state)[size][leave].map(([from, to]) => {
+  const today = todayIn(year);
+  const person = { holidays: new Set(Object.keys(holidays).map(Number).concat(eves === "free" ? both : [])), leave, half: new Set(eves === "half" ? both : []) };
+  // nobody gets leave for a day that has begun, but a day off can be the first one of a break
+  const isBusy = (day) => day < today || (day === today && !isFree(day));
+  const breaks = bestPlan({ year, people: [person], atLeast: Number(size), isBusy }).map(([from, to]) => {
     const days = Array.from({ length: to - from + 1 }, (_, i) => from + i);
     const leave = days.filter((day) => !isFree(day));
     return { from, to, days: days.length, leave, cost: leave.length - leave.filter(isHalf).length / 2, why: days.filter((day) => day in holidays && ![0, 6].includes(date(day).getUTCDay())) };
   });
-  return { year, eves, leave, size, name, holidays, breaks, date, isFree, isHalf };
+  return { year, eves, leave, size, name, holidays, breaks, today, date, isFree, isHalf };
 }
 
 function show() {
   const text = TEXT[language];
   const plan = chosen();
-  const { leave, size, name, breaks, holidays, date } = plan;
+  const { leave, size, name, breaks, holidays, today, date } = plan;
   const used = breaks.reduce((sum, b) => sum + b.cost, 0);
   const off = breaks.reduce((sum, b) => sum + b.days, 0);
   const format = new Intl.DateTimeFormat(text.locale, { weekday: "short", day: "numeric", month: "long", timeZone: "UTC" });
@@ -104,6 +118,8 @@ function show() {
   $("headline").textContent = breaks.length ? text.headline(used, off, local(name)) : text.nothing(leave, size);
   $("rest").textContent = breaks.length && used < leave ? text.rest(leave - used) : "";
   $("save").disabled = !breaks.length;
+  $("leave-name").textContent = today > 0 ? text.left : text.leave;
+  $("from").textContent = today > 0 ? text.from(new Intl.DateTimeFormat(text.locale, { day: "numeric", month: "long", timeZone: "UTC" }).format(date(today))) : "";
   $("breaks").replaceChildren(
     ...breaks.map((b) => {
       const item = document.createElement("li");
@@ -120,7 +136,7 @@ function show() {
   history.replaceState(null, "", `#${new URLSearchParams({ state: $("state").value, year: plan.year, leave, length: size, eves: plan.eves, lang: language })}`);
 }
 
-function draw({ year, holidays, breaks, date, isFree, isHalf }, text) {
+function draw({ year, holidays, breaks, today, date, isFree, isHalf }, text) {
   const taken = new Set(breaks.flatMap((b) => b.leave));
   const month = new Intl.DateTimeFormat(text.locale, { month: "short", timeZone: "UTC" });
   const cells = [];
@@ -145,6 +161,7 @@ function draw({ year, holidays, breaks, date, isFree, isHalf }, text) {
       cell.className = isHalf(day) ? "taken half" : "taken";
       cell.style.setProperty("--n", laid++);
     }
+    if (day < today) cell.classList.add("over");
     if (day in holidays) cell.title = local(holidays[day]);
     cells.push(cell);
   }
