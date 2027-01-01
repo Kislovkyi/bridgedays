@@ -14,6 +14,7 @@
   --sand: #f7ead0;
   --palm: #2c7a51;
   --ink: #2a1610;
+  --faded-sand: color-mix(in srgb, var(--sand) 40%, var(--water));
 
   color: var(--ink);
   background: var(--coral);
@@ -202,6 +203,13 @@ fieldset input {
   border-start-end-radius: 9px;
   border-end-end-radius: 9px;
 }
+/* not with opacity, or what covers the hairlines would shine through */
+.over {
+  --sand: var(--faded-sand);
+}
+.over:not(.off) {
+  color: color-mix(in srgb, var(--depth) 45%, var(--water));
+}
 .holiday::after {
   content: "";
   position: absolute;
@@ -301,6 +309,9 @@ li small {
 }
 .side p {
   margin: 1rem 0 0;
+}
+.side p:empty {
+  display: none;
 }
 #save {
   min-height: 2.9rem;

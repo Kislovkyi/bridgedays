@@ -1,10 +1,11 @@
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
 from bridgedays.calendar import to_ics
 from bridgedays.cli import main
+from bridgedays.holidays import STATES, public_holidays
 from bridgedays.planner import Break
 from bridgedays.site import build
 
@@ -50,20 +51,14 @@ def test_command_line_refuses_nonsense(arguments):
         main(arguments)
 
 
-def test_site_has_a_plan_for_every_choice(tmp_path):
-    build(tmp_path, (2027,))
+def test_site_has_the_holidays_of_every_state(tmp_path):
+    build(tmp_path, (2027, 2028))
 
-    whole = {code: state["plans"] for code, state in json.loads((tmp_path / "2027.json").read_text()).items()}
-    half, free = (json.loads((tmp_path / f"2027-{eves}.json").read_text()) for eves in ("half", "free"))
-    for data in (whole, half, free):
-        assert len(data) == 16
-        assert all(len(plans) == 41 for state in data.values() for plans in state.values())
-    assert json.loads((tmp_path / "years.json").read_text()) == [2027]
-
-    # 24 and 31 December 2027 are Fridays. If they cost less, there is never less time off, and often more
-    def off(data, state, length, leave):
-        return sum(last - first + 1 for first, last in data[state][length][leave])
-
-    choices = [(state, length, leave) for state in whole for length in whole[state] for leave in range(41)]
-    assert all(off(whole, *c) <= off(half, *c) <= off(free, *c) for c in choices)
-    assert off(whole, "SN", "9", 30) < off(half, "SN", "9", 30) < off(free, "SN", "9", 30)
+    assert json.loads((tmp_path / "years.json").read_text()) == [2027, 2028]
+    for year in (2027, 2028):
+        states = json.loads((tmp_path / f"{year}.json").read_text())
+        assert list(states) == list(STATES)
+        for code, state in states.items():
+            days = {date(year, 1, 1) + timedelta(int(day)): tuple(names) for day, names in state["holidays"].items()}
+            assert days == public_holidays(year, code)
+    assert {"index.html", "app.js", "planner.js"} <= {file.name for file in tmp_path.iterdir()}

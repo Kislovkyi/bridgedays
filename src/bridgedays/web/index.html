@@ -20,7 +20,7 @@
       <form id="choices">
         <label><span data-text="state"></span><select id="state"></select></label>
         <label><span data-text="year"></span><select id="year"></select></label>
-        <label class="leave"><span data-text="leave"></span><input id="leave" type="range" min="1" max="40" value="30" /><output id="leave-out" for="leave">30</output></label>
+        <label class="leave"><span id="leave-name"></span><input id="leave" type="range" min="1" max="40" value="30" /><output id="leave-out" for="leave">30</output></label>
         <div class="pair">
           <fieldset>
             <legend data-text="length"></legend>
@@ -47,6 +47,7 @@
         </div>
         <div class="side">
           <button type="button" id="save" data-text="save"></button>
+          <p id="from"></p>
           <p data-text="fine"></p>
           <p><a href="https://github.com/Kislovkyi/bridgedays" data-text="code"></a></p>
         </div>
